@@ -63,6 +63,39 @@ def checked(data):
     return blocks
 
 
+LOCAL = "http://127.0.0.1:11434/api/chat"
+LOCAL_MODEL = "qwen3-vl:8b"
+
+
+def local_translate(prompt, jpg, model):
+    image = base64.b64encode(jpg).decode()
+    for attempt in range(3):
+        body = {"model": model, "stream": False, "format": "json",
+                "options": {"temperature": 0.1, "num_ctx": 16384, "num_predict": 10000},
+                "messages": [{"role": "user", "content": prompt, "images": [image]}]}
+        req = request.Request(LOCAL, json.dumps(body).encode(),
+                              {"Content-Type": "application/json"})
+        try:
+            with request.build_opener(request.ProxyHandler({})).open(req, timeout=1200) as r:
+                answer = json.load(r)
+        except error.HTTPError as exc:
+            if exc.code == 404:
+                raise RuntimeError(f"找不到本機模型，請執行 ollama pull {model}") from exc
+            raise RuntimeError(exc.read().decode(errors="replace")[:500]) from exc
+        except (error.URLError, TimeoutError) as exc:
+            raise RuntimeError("本機模型無回應。請啟動 Ollama 後重新執行。") from exc
+        if answer.get("done_reason") == "length" or not answer.get("done"):
+            raise ValueError("模型回覆不完整，請用手動模式處理這一頁。")
+        try:
+            data = json.loads(answer["message"]["content"])
+            checked(data)
+            return data
+        except (KeyError, TypeError, ValueError) as exc:
+            if attempt == 2:
+                raise ValueError("本頁格式連續錯誤，已保留前面頁面。請手動補上本頁 JSON。") from exc
+            prompt += "\n請重新完整翻譯，修正 JSON 格式，所有表格欄數一致，所有值用字串，圖框用數字。"
+
+
 def translate(prompt, jpg, model, base):
     url = urlsplit(base)
     if url.scheme != "https" and not (url.scheme == "http" and url.hostname in
@@ -158,7 +191,8 @@ def main():
     parser = argparse.ArgumentParser(description="學術 PDF 繁中翻譯")
     parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("--out", type=Path, default=Path("output"))
-    parser.add_argument("--model", default=os.getenv("PAPER_MODEL", "gpt-4.1"))
+    parser.add_argument("--model")
+    parser.add_argument("--local", action="store_true", help="強制使用本機 Ollama")
     parser.add_argument("--start", type=int, default=1)
     parser.add_argument("--end", type=int)
     parser.add_argument("--glossary", type=Path)
@@ -177,6 +211,13 @@ def main():
             return
         args.source = Path(name)
     base = os.getenv("PAPER_BASE_URL", "https://api.openai.com/v1")
+    local = args.local or not (os.getenv("PAPER_API_KEY") or os.getenv("PAPER_BASE_URL"))
+    if local:
+        base = LOCAL
+        args.model = args.model or LOCAL_MODEL
+    else:
+        args.model = args.model or os.getenv("PAPER_MODEL", "gpt-4.1")
+    print("本機 Ollama" if local else "自訂或雲端服務", args.model)
     prompt = PROMPT + (args.glossary.read_text(encoding="utf-8-sig") if args.glossary else "")
     with args.source.open("rb") as f:
         h = hashlib.file_digest(f, "sha256")
@@ -210,7 +251,10 @@ def main():
                 if args.prepare:
                     cache.with_suffix(".jpg").write_bytes(jpg)
                     continue
-                data = translate(prompt, jpg, args.model, base)
+                if local:
+                    data = local_translate(prompt, jpg, args.model)
+                else:
+                    data = translate(prompt, jpg, args.model, base)
                 tmp = cache.with_suffix(".tmp")
                 tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
                 tmp.replace(cache)
