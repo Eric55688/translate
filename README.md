@@ -6,12 +6,12 @@
 
 1. 安裝 [Python 3.11 或更新版本](https://www.python.org/downloads/windows/)（勾選 Add Python to PATH）和 [Ollama](https://ollama.com/download/windows)。要同時輸出 PDF 請安裝 [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/)。沒有 LibreOffice 也會先存 Word。
 2. [下載 ZIP](https://github.com/Eric55688/translate/archive/refs/heads/main.zip) 並完整解壓縮至可寫入的資料夾。啟動 Ollama，雙擊 start_local.cmd。首次需要網路安裝套件及下載 [Qwen3-VL 8B](https://ollama.com/library/qwen3-vl:8b)（約 6.2 GB）。
-3. 按 1 試譯第一頁，選擇 PDF。在 output 內檢查結果，接著重新開啟同一啟動檔，按 2 選同一篇論文接續翻譯。
+3. 在選檔視窗選擇論文 PDF，程式會直接翻譯整篇。完成後會開啟 `output` 資料夾。
 4. 安裝完成後可以離線重複使用。啟動檔強制使用本機模型，不會自動改用雲端。模型有可能漏字或裁錯圖，請檢查數據和圖說。
 
 **想把模型放在 D 槽**，請在首次下載前從系統匣完全退出 Ollama，建立 D:\OllamaModels，在 Windows 搜尋「編輯您帳戶的環境變數」，新增使用者變數 OLLAMA_MODELS，值設為 D:\OllamaModels，重新啟動 Ollama。[官方說明](https://docs.ollama.com/faq)
 
-在已安裝相依套件的終端機也可執行 `python paper.py article.pdf --local --end 1 --word-only`。若沒有指定 API 金鑰或服務網址，程式預設使用本機模型。使用 --local 可忽略先前的雲端設定。手動補頁時請沿用相同的 --local、--model 與 --glossary 設定。
+在已安裝相依套件的終端機也可執行 `python paper.py article.pdf --local --glossary glossary.txt`。若沒有指定 API 金鑰或服務網址，程式預設使用本機模型。使用 --local 可忽略先前的雲端設定。手動補頁時請沿用相同的 --local、--model 與 --glossary 設定。
 
 ## 選用雲端 API 的進階設定
 
@@ -26,12 +26,6 @@ py -3.11 -m venv .venv
 
 ~~~powershell
 $env:PAPER_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'API Key' -AsSecureString)).Password
-.\.venv\Scripts\python.exe paper.py --end 1 --glossary glossary.txt
-~~~
-
-選擇 PDF 先試譯一頁。確認效果後執行下列指令，選取同一份 PDF 繼續翻完。也可以在 paper.py 後加入加引號的 PDF 路徑。
-
-~~~powershell
 .\.venv\Scripts\python.exe paper.py --glossary glossary.txt
 Remove-Item Env:PAPER_API_KEY
 ~~~
@@ -42,9 +36,9 @@ Remove-Item Env:PAPER_API_KEY
 
 以下假設已使用安裝好相依套件的 Python 環境。Windows 也可以把 python 換成上面的虛擬環境執行檔路徑。
 
-1. 執行 `python paper.py article.pdf --prepare --start 1 --end 2`，在顯示的輸出目錄取得 prompt.txt 及兩張 JPG。此步只在本機處理。
+1. 執行 `python paper.py article.pdf --prepare`，在顯示的輸出目錄取得 prompt.txt 及每頁的 JPG。此步只在本機處理。
 2. 在自己選用的視覺模型中，逐頁提供提示詞和對應圖片。將每頁回覆的 JSON 物件以 UTF-8 存在圖片旁，例如 p0001.json、p0002.json。去掉 Markdown 程式碼圍欄。
-3. 執行 `python paper.py article.pdf --render --start 1 --end 2`，由本機檔案匯出。缺頁時會停止，絕不在此模式呼叫 API。移除兩條命令的頁碼範圍即可處理全篇。
+3. 執行 `python paper.py article.pdf --render`，由本機檔案匯出。缺頁時會停止，絕不在此模式呼叫 API。
 
 每頁資料範例，圖框依左、上、右、下排列，整頁座標範圍為 0 到 1000。
 
