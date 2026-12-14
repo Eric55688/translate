@@ -2,7 +2,18 @@
 
 將學術 PDF 逐頁送給視覺模型，產生繁體中文 Word、PDF 和數字校對清單。支援掃描頁、雙欄論文與圖內文字辨識。原圖依模型提供的範圍從 PDF 裁切，英文標示另附中文對照表，圖內文字保留原樣。表格轉為 Word 表格。參考文獻保留書目並要求模型附中文題名。
 
-## Windows 快速開始
+## Windows 免金鑰自動翻譯（建議）
+
+1. 安裝 [Python 3.11 或更新版本](https://www.python.org/downloads/windows/)（勾選 Add Python to PATH）和 [Ollama](https://ollama.com/download/windows)。要同時輸出 PDF 請安裝 [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/)。沒有 LibreOffice 也會先存 Word。
+2. [下載 ZIP](https://github.com/Eric55688/translate/archive/refs/heads/main.zip) 並完整解壓縮至可寫入的資料夾。啟動 Ollama，雙擊 start_local.cmd。首次需要網路安裝套件及下載 [Qwen3-VL 8B](https://ollama.com/library/qwen3-vl:8b)（約 6.2 GB）。
+3. 按 1 試譯第一頁，選擇 PDF。在 output 內檢查結果，接著重新開啟同一啟動檔，按 2 選同一篇論文接續翻譯。
+4. 安裝完成後可以離線重複使用。啟動檔強制使用本機模型，不會自動改用雲端。模型有可能漏字或裁錯圖，請檢查數據和圖說。
+
+**想把模型放在 D 槽**，請在首次下載前從系統匣完全退出 Ollama，建立 D:\OllamaModels，在 Windows 搜尋「編輯您帳戶的環境變數」，新增使用者變數 OLLAMA_MODELS，值設為 D:\OllamaModels，重新啟動 Ollama。[官方說明](https://docs.ollama.com/faq)
+
+在已安裝相依套件的終端機也可執行 `python paper.py article.pdf --local --end 1 --word-only`。若沒有指定 API 金鑰或服務網址，程式預設使用本機模型。使用 --local 可忽略先前的雲端設定。手動補頁時請沿用相同的 --local、--model 與 --glossary 設定。
+
+## 選用雲端 API 的進階設定
 
 安裝 Python 3.11 或更新版本，以及 [LibreOffice](https://www.libreoffice.org/download/download-libreoffice/)（匯出 PDF 用）。從 GitHub 選 Code → Download ZIP，解壓縮後在含 paper.py 的資料夾開啟 PowerShell。
 
@@ -11,7 +22,7 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ~~~
 
-若使用其他版本，將 -3.11 改為已安裝的版本。使用自動模式時，先在目前的 PowerShell 視窗輸入 API 金鑰。下列指令會遮蔽輸入。預設使用 OpenAI 的 gpt-4.1，可用 --model 改成帳號可用的視覺模型。
+若使用其他版本，將 -3.11 改為已安裝的版本。使用雲端模式時，先在目前的 PowerShell 視窗輸入 API 金鑰。下列指令會遮蔽輸入。預設使用 OpenAI 的 gpt-4.1，可用 --model 改成帳號可用的視覺模型。
 
 ~~~powershell
 $env:PAPER_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'API Key' -AsSecureString)).Password
@@ -25,7 +36,7 @@ $env:PAPER_API_KEY = [System.Net.NetworkCredential]::new('', (Read-Host 'API Key
 Remove-Item Env:PAPER_API_KEY
 ~~~
 
-自動模式會把每頁影像及術語送往設定的 API，可能產生費用。僅處理允許上傳的文件。請勿把金鑰寫進程式或提交到 GitHub。沒有 LibreOffice 時請在命令末尾加 --word-only。Linux 建議安裝 Noto Sans CJK TC，無桌面環境請直接指定 PDF 路徑。
+雲端模式會把每頁影像及術語送往設定的 API，可能產生費用。僅處理允許上傳的文件。請勿把金鑰寫進程式或提交到 GitHub。沒有 LibreOffice 時請在命令末尾加 --word-only。Linux 建議安裝 Noto Sans CJK TC，無桌面環境請直接指定 PDF 路徑。
 
 ## 不用 API 金鑰的手動模式
 
