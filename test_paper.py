@@ -10,6 +10,32 @@ import paper
 
 
 class Pipeline(unittest.TestCase):
+    def test_local_mode(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder)/"local.pdf"
+            with paper.pdf.open() as d:
+                d.new_page().insert_text((40, 60), "Milling")
+                d.save(src)
+            def reply(req, timeout):
+                self.assertEqual(req.full_url, "http://127.0.0.1:11434/api/chat")
+                self.assertNotIn("Authorization", req.headers)
+                body = json.loads(req.data)
+                self.assertEqual(body["model"], "qwen3-vl:8b")
+                self.assertTrue(body["messages"][0]["images"][0])
+                msg = {"content": json.dumps({"blocks": [{"text": "銑削"}]})}
+                return io.BytesIO(json.dumps({"done": True, "message": msg}).encode())
+            args = ["paper.py", str(src), "--out", folder, "--word-only"]
+            with patch.dict(paper.os.environ, PAPER_API_KEY="", PAPER_BASE_URL=""), patch.object(
+                    paper.request, "build_opener") as build, patch.object(sys, "argv", args):
+                build.return_value.open.side_effect = reply
+                paper.main()
+                with patch.dict(paper.os.environ, PAPER_API_KEY="dummy", PAPER_BASE_URL="https://example.org"):
+                    with patch.object(sys, "argv", args + ["--local", "--out", str(Path(folder)/"forced")]):
+                        paper.main()
+                self.assertEqual(build.return_value.open.call_count, 2)
+            word = next(Path(folder).glob("*/*.docx"))
+            self.assertEqual(paper.Document(word).paragraphs[-1].text, "銑削")
+
     def test_bad_data(self):
         for b in [{"text": ""}, {"figure": [5, 0, 3, 10], "caption": "", "labels": []},
                   {"table": [["a", "b"], ["c"]]}]:
