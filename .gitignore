@@ -1,0 +1,9 @@
+.env*
+.venv/
+__pycache__/
+output/
+*.pdf
+*.docx
+*.jpg
+*.json
+*.tmp
