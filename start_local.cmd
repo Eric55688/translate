@@ -27,12 +27,7 @@ if errorlevel 1 (
   echo 首次下載視覺模型約 6.2 GB，完成後可離線翻譯。
   ollama pull qwen3-vl:8b || goto end
 )
-choice /c 12 /n /m "1 試譯第一頁   2 翻譯整篇   請按 1 或 2 "
-if errorlevel 2 (
-  "%PY%" paper.py --local --glossary glossary.txt
-) else (
-  "%PY%" paper.py --local --glossary glossary.txt --end 1
-)
+"%PY%" paper.py --local --glossary glossary.txt
 if exist output start "" "%CD%\output"
 goto end
 :pythonerror
