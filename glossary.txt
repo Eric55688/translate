@@ -1,0 +1,6 @@
+tool path / toolpath = 刀具路徑（刀路）
+feed rate = 進給率
+surface roughness = 表面粗糙度
+spindle load = 主軸負載
+non-cutting travel = 非切削行程
+digital twin = 數位分身
