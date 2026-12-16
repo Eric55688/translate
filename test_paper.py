@@ -36,6 +36,46 @@ class Pipeline(unittest.TestCase):
             word = next(Path(folder).glob("*/*.docx"))
             self.assertEqual(paper.Document(word).paragraphs[-1].text, "銑削")
 
+    def test_direct_word(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root/"Word 論文.DOCX"
+            d = paper.Document()
+            p = d.add_paragraph("Feed ")
+            p.add_run("rate").bold = True
+            d.add_table(rows=1, cols=1).cell(0, 0).text = "Time 15"
+            d.sections[0].header.paragraphs[0].text = "Title"
+            pix = paper.pdf.Pixmap(paper.pdf.csRGB, paper.pdf.IRect(0, 0, 100, 40), False)
+            pix.clear_with(255)
+            d.add_picture(io.BytesIO(pix.tobytes("png")))
+            d.save(src)
+            original = src.read_bytes()
+
+            def reply(req, timeout):
+                msg = json.loads(req.data)["messages"][0]
+                if msg.get("images"):
+                    values = ["Speed → 速度"]
+                else:
+                    mapping = {"Feed rate": "進給率", "Time 15": "時間 15", "Title": "標題"}
+                    values = [mapping[k] for k in json.loads(msg["content"].splitlines()[-1])]
+                data = {"blocks": [{"text": v} for v in values]}
+                return io.BytesIO(json.dumps({"done": True, "message": {"content": json.dumps(data)}}).encode())
+
+            args = ["paper.py", str(src), "--out", tmp, "--local", "--word-only"]
+            with patch.object(sys, "argv", args), patch.object(paper.request, "build_opener") as build, patch.object(
+                    paper, "convert_office", side_effect=AssertionError("unnecessary conversion")):
+                build.return_value.open.side_effect = reply
+                paper.main()
+                paper.main()
+                self.assertEqual(build.return_value.open.call_count, 2)
+            out = paper.Document(next(root.glob("*/*.docx")))
+            self.assertEqual(src.read_bytes(), original)
+            self.assertEqual(out.paragraphs[0].text, "進給率")
+            self.assertEqual(out.tables[0].cell(0, 0).text, "時間 15")
+            self.assertEqual(out.sections[0].header.paragraphs[0].text, "標題")
+            self.assertEqual(len(out.inline_shapes), 1)
+            self.assertIn("速度", out.paragraphs[-1].text)
+
     def test_bad_data(self):
         for b in [{"text": ""}, {"figure": [5, 0, 3, 10], "caption": "", "labels": []},
                   {"table": [["a", "b"], ["c"]]}]:
