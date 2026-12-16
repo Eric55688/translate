@@ -56,7 +56,7 @@ class Pipeline(unittest.TestCase):
                 if msg.get("images"):
                     values = ["Speed → 速度"]
                 else:
-                    mapping = {"Feed rate": "進給率", "Time 15": "時間 15", "Title": "標題"}
+                    mapping = {"[[R1]]Feed [[/R1]][[R2]]rate[[/R2]]": "[[R1]]進給[[/R1]][[R2]]率[[/R2]]", "Time 15": "時間 15", "Title": "標題"}
                     values = [mapping[k] for k in json.loads(msg["content"].splitlines()[-1])]
                 data = {"blocks": [{"text": v} for v in values]}
                 return io.BytesIO(json.dumps({"done": True, "message": {"content": json.dumps(data)}}).encode())
@@ -75,6 +75,82 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(out.sections[0].header.paragraphs[0].text, "標題")
             self.assertEqual(len(out.inline_shapes), 1)
             self.assertIn("速度", out.paragraphs[-1].text)
+
+    def test_style_and_footnote_roundtrip(self):
+        doc = paper.Document()
+        p = doc.add_paragraph()
+        p.add_run("Abstract: ").bold = True
+        p.add_run("Area m")
+        p.add_run("2").font.superscript = True
+        p.add_run(" and H")
+        p.add_run("2").font.subscript = True
+        p.add_run("O")
+        p.add_run("[1]").font.superscript = True
+        ref = paper.OxmlElement("w:footnoteReference")
+        ref.set(paper.qn("w:id"), "1")
+        p.add_run()._r.append(ref)
+        p.add_run("After")
+        first, last = list(paper.word_groups(doc.element.body))
+        result = paper.marked_text(first).replace("Abstract:", "摘要：").replace("Area", "面積").replace("and", "與")
+        self.assertFalse(paper.write_parts(first, result)[1])
+        paper.write_parts(last, "後文")
+        buf = io.BytesIO()
+        doc.save(buf)
+        runs = paper.Document(buf).paragraphs[0].runs
+        self.assertTrue(runs[0].bold)
+        self.assertIsNone(runs[1].bold)
+        self.assertEqual(runs[1].text, "面積 m")
+        self.assertTrue(runs[2].font.superscript)
+        self.assertTrue(runs[4].font.subscript)
+        self.assertTrue(runs[6].font.superscript)
+        self.assertIn("footnoteReference", runs[-2]._r.xml)
+        self.assertEqual(runs[-1].text, "後文")
+
+    def test_marker_loss_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = root/"input.docx"
+            d = paper.Document()
+            p = d.add_paragraph()
+            p.add_run("Abstract: ").bold = True
+            p.add_run("Text")
+            d.save(src)
+            with patch.object(sys, "argv", ["paper.py", str(src), "--local", "--word-only", "--out", tmp]), patch.object(
+                    paper, "local_translate", return_value={"blocks": [{"text": "[[R1]]摘要：內容"}]}):
+                paper.main()
+            word = next(root.glob("*/*.docx"))
+            self.assertEqual(paper.Document(word).paragraphs[0].text, "摘要：內容")
+            qa = json.loads(word.with_suffix(".qa.json").read_text("utf-8"))
+            self.assertTrue(qa[0]["format_fallback"])
+
+    def test_latex_and_cache(self):
+        raw = r'{"blocks":[{"text":"\frac{1}{2} \alpha \beta \times \theta \nu \right \\frac\nA\u4e2d"}]}'
+        expected = r"\frac{1}{2} \alpha \beta \times \theta \nu \right \frac" + "\nA中"
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)/"text_0001.json"
+            cache.write_text(raw, encoding="utf-8")
+            self.assertEqual(paper.read_cache(cache, False)["blocks"][0]["text"], expected)
+            self.assertEqual(json.loads(cache.read_text("utf-8"))["blocks"][0]["text"], expected)
+            self.assertEqual(paper.read_cache(cache, True)["blocks"][0]["text"], expected)
+            bad = {"blocks": [{"table": [["\x00"]]}]}
+            with self.assertRaises(ValueError):
+                paper.save_cache(cache, bad)
+            cache.write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                paper.read_cache(cache, True)
+            self.assertIsNone(paper.read_cache(cache, False))
+            self.assertTrue(cache.with_suffix(".invalid.json").exists())
+
+    def test_retry_control_char(self):
+        def response(text):
+            content = json.dumps({"blocks": [{"text": text}]})
+            return io.BytesIO(json.dumps({"done": True, "message": {"content": content},
+                                          "choices": [{"message": {"content": content}}]}).encode())
+        with patch.object(paper.request, "build_opener") as build:
+            build.return_value.open.side_effect = [response("\x01"), response("成功")]
+            self.assertEqual(paper.local_translate("", None, "model")["blocks"][0]["text"], "成功")
+        with patch.object(paper.request, "urlopen", side_effect=[response("\x00"), response("成功")]), patch.object(paper.time, "sleep"):
+            self.assertEqual(paper.translate("", b"img", "model", "https://example.org")["blocks"][0]["text"], "成功")
 
     def test_bad_data(self):
         for b in [{"text": ""}, {"figure": [5, 0, 3, 10], "caption": "", "labels": []},
